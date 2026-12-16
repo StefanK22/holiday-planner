@@ -53,14 +53,15 @@ export function locationText(place) {
 }
 
 export function googleMapsUrl(place) {
+  if (place.lat != null && place.lng != null) {
+    return `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
+  }
   const name = String(place.name || '').trim();
   const address = String(place.address || '').trim();
   let query;
   if (name) {
     if (address && address.toLowerCase().startsWith(name.toLowerCase())) query = address;
     else query = [name, address || [place.location, place.city].filter(Boolean).join(', ')].filter(Boolean).join(', ');
-  } else if (place.lat != null && place.lng != null) {
-    return `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
   } else {
     query = [place.location, place.city].filter(Boolean).join(', ');
   }
