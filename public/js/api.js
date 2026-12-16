@@ -22,9 +22,10 @@ async function request(url, options = {}) {
   return data;
 }
 
-function routeUrl(route, id) {
+function routeUrl(route, id, method) {
   const params = new URLSearchParams({ route });
   if (id) params.set('id', id);
+  if (method) params.set('_method', method);
   return `api.php?${params}`;
 }
 
@@ -32,9 +33,9 @@ export const api = {
   getHoliday: () => request(routeUrl('holiday')),
   resolve: (input) => request(routeUrl('resolve'), { method: 'POST', body: { input } }),
   createPlace: (place) => request(routeUrl('places'), { method: 'POST', body: place }),
-  updatePlace: (id, patch) => request(routeUrl('places', id), { method: 'PATCH', body: patch }),
-  deletePlace: (id) => request(routeUrl('places', id), { method: 'DELETE' }),
+  updatePlace: (id, patch) => request(routeUrl('places', id, 'PATCH'), { method: 'POST', body: patch }),
+  deletePlace: (id) => request(routeUrl('places', id, 'DELETE'), { method: 'POST' }),
   createItem: (item) => request(routeUrl('itinerary'), { method: 'POST', body: item }),
-  updateItem: (id, patch) => request(routeUrl('itinerary', id), { method: 'PATCH', body: patch }),
-  deleteItem: (id) => request(routeUrl('itinerary', id), { method: 'DELETE' }),
+  updateItem: (id, patch) => request(routeUrl('itinerary', id, 'PATCH'), { method: 'POST', body: patch }),
+  deleteItem: (id) => request(routeUrl('itinerary', id, 'DELETE'), { method: 'POST' }),
 };

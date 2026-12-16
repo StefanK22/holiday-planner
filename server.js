@@ -92,6 +92,10 @@ app.use((req, res, next) => {
   if (req.path !== '/api.php') return next();
   const route = typeof req.query.route === 'string' ? req.query.route : '';
   const id = typeof req.query.id === 'string' ? req.query.id : '';
+  const override = typeof req.query._method === 'string' ? req.query._method.toUpperCase() : '';
+  if (req.method === 'POST' && (override === 'PATCH' || override === 'DELETE')) {
+    req.method = override;
+  }
   const endpoints = { holiday: 'holiday', resolve: 'resolve', places: 'places', itinerary: 'itinerary' };
   const endpoint = endpoints[route];
   if (!endpoint || (id && route !== 'places' && route !== 'itinerary')) {
@@ -100,6 +104,7 @@ app.use((req, res, next) => {
   const params = new URLSearchParams(req.query);
   params.delete('route');
   params.delete('id');
+  params.delete('_method');
   const qs = params.toString();
   req.url = `/api/${endpoint}${id ? `/${encodeURIComponent(id)}` : ''}${qs ? `?${qs}` : ''}`;
   next();

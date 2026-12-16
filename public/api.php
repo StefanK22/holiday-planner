@@ -194,6 +194,10 @@ function route_not_found(): void
 
 try {
     $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    $override = isset($_GET['_method']) && is_string($_GET['_method']) ? strtoupper($_GET['_method']) : '';
+    if ($method === 'POST' && ($override === 'PATCH' || $override === 'DELETE')) {
+        $method = $override;
+    }
     $route = isset($_GET['route']) && is_string($_GET['route']) ? $_GET['route'] : '';
     $id = isset($_GET['id']) && is_string($_GET['id']) ? $_GET['id'] : '';
 
