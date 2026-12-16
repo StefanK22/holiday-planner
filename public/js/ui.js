@@ -53,18 +53,20 @@ export function locationText(place) {
 }
 
 export function googleMapsUrl(place) {
+  const sourceUrl = String(place.sourceUrl || '').trim();
+  if (/^https?:\/\//i.test(sourceUrl)) return sourceUrl;
+  const name = String(place.name || '').trim();
+  const address = String(place.address || '').trim();
+  if (name) {
+    const query = address && address.toLowerCase().startsWith(name.toLowerCase())
+      ? address
+      : [name, address || [place.location, place.city].filter(Boolean).join(', ')].filter(Boolean).join(', ');
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
   if (place.lat != null && place.lng != null) {
     return `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
   }
-  const name = String(place.name || '').trim();
-  const address = String(place.address || '').trim();
-  let query;
-  if (name) {
-    if (address && address.toLowerCase().startsWith(name.toLowerCase())) query = address;
-    else query = [name, address || [place.location, place.city].filter(Boolean).join(', ')].filter(Boolean).join(', ');
-  } else {
-    query = [place.location, place.city].filter(Boolean).join(', ');
-  }
+  const query = [place.location, place.city].filter(Boolean).join(', ');
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
