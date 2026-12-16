@@ -88,6 +88,22 @@ const wrap = (handler) => (req, res, next) => Promise.resolve(handler(req, res, 
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
+app.use((req, res, next) => {
+  if (req.path !== '/api.php') return next();
+  const route = typeof req.query.route === 'string' ? req.query.route : '';
+  const id = typeof req.query.id === 'string' ? req.query.id : '';
+  const endpoints = { holiday: 'holiday', resolve: 'resolve', places: 'places', itinerary: 'itinerary' };
+  const endpoint = endpoints[route];
+  if (!endpoint || (id && route !== 'places' && route !== 'itinerary')) {
+    return res.status(404).json({ error: 'Rota não encontrada.' });
+  }
+  const params = new URLSearchParams(req.query);
+  params.delete('route');
+  params.delete('id');
+  const qs = params.toString();
+  req.url = `/api/${endpoint}${id ? `/${encodeURIComponent(id)}` : ''}${qs ? `?${qs}` : ''}`;
+  next();
+});
 app.use(express.static(path.join(ROOT, 'public')));
 
 app.get('/api/holiday', (req, res) => {

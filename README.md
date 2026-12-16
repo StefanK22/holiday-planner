@@ -1,6 +1,6 @@
 # Copenhaga — caderno de férias
 
-Pequena aplicação web para planear as férias de inverno em Copenhaga (30 de dezembro de 2026 a 3 de janeiro de 2027). Interface em português europeu, uso pessoal, sem autenticação e sem base de dados: tudo fica guardado num ficheiro JSON local.
+Pequena aplicação web para planear as férias de inverno em Copenhaga (30 de dezembro de 2026 a 3 de janeiro de 2027). Interface em português europeu, uso pessoal, sem autenticação e sem base de dados: tudo fica guardado num ficheiro JSON. Pode correr localmente com Node/Express ou ser publicada na web do Técnico (PHP/CGI).
 
 ## Funcionalidades
 
@@ -23,6 +23,17 @@ npm start
 O `package-lock.json` não é versionado: é gerado automaticamente na tua máquina no primeiro `npm install`.
 
 Abre http://localhost:3000 no browser. Para usar outra porta: `PORT=4000 npm start`. Em desenvolvimento, `npm run dev` reinicia o servidor automaticamente.
+
+## Publicação na web do Técnico
+
+A versão pública corre em PHP/CGI + ficheiro JSON, sem processo Node nem base de dados. O frontend e a API ficam em `public/`; a API é `public/api.php?route=...` e os dados remotos ficam em `public/data/holiday.php` (protegido por `<?php exit; ?>` para não ser descarregado em bruto).
+
+1. No self-service do Técnico, ativa o serviço **CGI** (o serviço WEB já está ativo).
+2. No Sigma, mantém o repositório em `~/web/holiday-planner` e atualiza com `git pull`. A aplicação fica em `https://web.tecnico.ulisboa.pt/~ist199123/holiday-planner/public/`.
+3. Na primeira utilização, o PHP lê os dados iniciais de `data/holiday.json` e, a partir da primeira alteração, guarda o estado em `public/data/holiday.php` (ignorado pelo git). Não é preciso `npm install`.
+4. Remove o ficheiro temporário `probe.php` (e `probe-web.txt`) usado para testar o alojamento.
+
+Se preferires a URL sem `/public/`, copia o conteúdo de `public/` para `~/web/holiday-planner/` e, na primeira cópia, leva também um `data/holiday.php` gerado a partir de `data/holiday.json`; nas cópias seguintes exclui `data/` para não sobrescrever os dados remotos.
 
 ## Dados
 
@@ -51,21 +62,25 @@ scripts/seed.js         Sugestões iniciais
 scripts/refresh-images.js  Preencher imagens em falta
 data/holiday.json       Dados guardados
 public/                 Interface (HTML, CSS e módulos ES sem build)
+public/api.php          API em PHP para a web do Técnico (mesmas rotas, via ?route=)
+public/lib/             Configuração, armazenamento e lookups em PHP
 AGENTS.md               Resumo técnico detalhado para agentes de IA
 ```
 
 ## API
 
-- `GET /api/holiday` — lugares, roteiro e configuração
-- `POST /api/resolve` — resolve um link, coordenadas ou nome de lugar
-- `POST /api/places`, `PATCH /api/places/:id`, `DELETE /api/places/:id`
-- `POST /api/itinerary`, `PATCH /api/itinerary/:id`, `DELETE /api/itinerary/:id`
+O frontend chama `api.php?route=...` (funciona em Node e em PHP graças ao alias em `server.js`).
 
-Os detalhes dos campos, regras de validação e pipeline de descoberta estão descritos em `AGENTS.md`.
+- `GET api.php?route=holiday` — lugares, roteiro e configuração
+- `POST api.php?route=resolve` — resolve um link, coordenadas ou nome de lugar
+- `POST api.php?route=places`, `PATCH/DELETE api.php?route=places&id=...`
+- `POST api.php?route=itinerary`, `PATCH/DELETE api.php?route=itinerary&id=...`
+
+No servidor Node local existem também as rotas equivalentes `/api/holiday`, `/api/resolve`, `/api/places/:id` e `/api/itinerary/:id`. Os detalhes dos campos, regras de validação e pipeline de descoberta estão descritos em `AGENTS.md`.
 
 ## Limitações
 
-- Aplicação pessoal para correr localmente; não tem autenticação nem controlo de acessos.
+- Aplicação pessoal; não tem autenticação nem controlo de acessos. Se for publicada na web do Técnico, qualquer pessoa com o URL pode ver e alterar os dados (o URL não é indexado, mas é público).
 - A pesquisa usa serviços públicos (OpenStreetMap/Nominatim, Wikimedia e os websites dos lugares); podem falhar ou limitar pedidos temporariamente. Nesses casos o lugar é adicionado na mesma, sem imagem.
 - As imagens são carregadas diretamente dos sites de origem; alguns sites podem bloquear esse carregamento — nesse caso usa o campo do link da imagem.
 - O projeto não tem testes automatizados nem linter configurados.

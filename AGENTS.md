@@ -16,6 +16,7 @@ Three tabs:
 - Node.js >= 18 (uses global `fetch`, `AbortSignal.timeout`; developed on Node 20), ESM (`"type": "module"`).
 - Express 4 only runtime dependency. Frontend is vanilla ES modules with no build step.
 - Leaflet 1.9.4 loaded from unpkg CDN in `public/index.html` (SRI hashes pinned); Google Fonts (Fraunces + Nunito Sans).
+- Public deployment uses a PHP 8.2 mirror of the backend: `public/api.php` + `public/lib/*.php` (Técnico web hosting: PHP/CGI runs as `ist199123`, outbound HTTP works, no Node process). Frontend calls `api.php?route=...`; `server.js` aliases `/api.php` to the Express routes so `npm start` keeps working.
 - Commands (run from repo root):
   - `npm install`
   - `npm start` — server on `http://localhost:3000` (`PORT` env overrides; default 3000).
@@ -44,6 +45,10 @@ public/js/suggestions.js "Sugestões" view: add/resolve flow, filters, cards
 public/js/itinerary.js  "Roteiro" view: day cards, item rows, add/edit/delete
 public/js/map.js        "Mapa" view: Leaflet setup, markers, popups, sidebar, focus()
 public/js/app.js        State, view instances, tab switching, init, ctx.actions
+public/api.php          PHP API router for Técnico hosting (?route=holiday|resolve|places|itinerary)
+public/lib/config.php   PHP copy of days/categories/map config
+public/lib/store.php    PHP state read/write for public/data/holiday.php
+public/lib/lookup.php   PHP port of lookup.js (Nominatim, Google links, image discovery)
 ```
 
 ## Data model (`data/holiday.json`)
@@ -80,8 +85,11 @@ public/js/app.js        State, view instances, tab switching, init, ctx.actions
 - Day ids are fixed dates: `2026-12-30` … `2027-01-03`.
 - Deleting a place cascades: itinerary items with `placeId` pointing to it are also removed.
 - `data/holiday.json` is intentionally committed. Reset with `npm run seed -- --force` (or restore from git) if polluted by tests. Do not commit `.tmp` files.
+- On Técnico, PHP persists state in `public/data/holiday.php` (prefix `<?php exit; ?>\n` before JSON so direct requests print nothing; `public/data/` is gitignored). If that file is missing, PHP reads `data/holiday.json` from the repo root as the initial state; the first mutation writes `public/data/holiday.php`.
 
-## API (`server.js`)
+## API (`server.js` + PHP mirror)
+
+The frontend calls `api.php?route=holiday`, `api.php?route=resolve`, `api.php?route=places[&id=...]`, `api.php?route=itinerary[&id=...]`. `public/api.php` serves those on Técnico; `server.js` rewrites `/api.php?route=...&id=...` to the `/api/...` Express routes. `public/lib/*.php` mirrors `src/config.js`, `src/store.js` and `src/lookup.js` — keep both implementations in sync when changing API payloads, validation, config or lookup behaviour.
 
 All errors are JSON `{ "error": "<pt-PT message>" }` with proper status codes (400 validation, 404 missing, 502 lookup failure).
 
@@ -119,6 +127,7 @@ All errors are JSON `{ "error": "<pt-PT message>" }` with proper status codes (4
 - Map: OSM standard tiles (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`; CARTO needs an API key — do not reintroduce); center/zoom from config (no `fitBounds`, which zoomed out too far because of Humlebæk); warm CSS filter on `.leaflet-tile-pane`; custom `divIcon` pins colored via `--pin-color`; markers draggable with `dragend` patching `lat`/`lng` and toasting "Localização atualizada."; popups are DOM-built and include an "add to day" day picker with an optional time field (`openDayPicker`, shared with suggestion cards). `focus(placeId)` opens the relevant marker popup (used by "Ver no mapa" from cards/sidebar). Leaflet is loaded from CDN; if unavailable show a fallback message rather than crashing.
 - Styling: all in `public/styles.css` using CSS variables for the palette and fonts; responsive breakpoints ensure no horizontal overflow on ~390 px mobile. UI copy is `pt-PT`, informal "tu" form; dates use European format. Keep new UI strings in Portuguese and new code identifiers in English.
 - No comments in source unless essential; existing code is comment-free (aside from this doc).
+- `public/index.html` and `public/js/api.js` use relative URLs (`styles.css`, `js/app.js`, `api.php?...`) so the app works both at `/` locally and under `/~ist199123/holiday-planner/public/` on Técnico. Do not reintroduce leading-slash asset/API paths.
 
 ## Gotchas
 
@@ -126,4 +135,6 @@ All errors are JSON `{ "error": "<pt-PT message>" }` with proper status codes (4
 - Nominatim and Wikimedia may return 429 or transient "too busy" errors; all lookup/image failures should return `null`/an empty result, never crash the request. Adding a place must still work with no image or no website.
 - Coordinates can be `null` for manually added places without coords; map/sidebar must skip or handle them; `PATCH` coordinates must be sent as a lat/lng pair.
 - When changing API payloads for places, update all three places: `cleanPlaceFields`/POST/PATCH in `server.js`, the field list in `openPlaceDialog` (`public/js/ui.js`), and candidate-to-place flow in `public/js/suggestions.js` (candidates are posted as-is).
-- `.gitignore` ignores `node_modules/`, temp files (`data/*.tmp`), logs and env files. `data/holiday.json` is tracked; `package-lock.json` is intentionally ignored so each fresh clone generates its own on `npm install`.
+- `.gitignore` ignores `node_modules/`, temp files (`data/*.tmp`), remote state (`public/data/`), logs and env files. `data/holiday.json` is tracked; `package-lock.json` is intentionally ignored so each fresh clone generates its own on `npm install`.
+- PHP tests can run locally with Docker if available: `docker run --rm -v "$PWD":/app -w /app php:8.2-cli php -l public/api.php` for lint, or `docker run --rm -d --name cope-php -v "$PWD":/app -w /app -p 8123:8123 php:8.2-cli php -S 0.0.0.0:8123 -t public` for the PHP site at `http://localhost:8123/` (remove `public/data/` afterwards; it is ignored state). No PHP binary is installed on the macOS host by default.
+- Técnico deployment: activate CGI in self-service; repo lives at `~/web/holiday-planner`; URL `https://web.tecnico.ulisboa.pt/~ist199123/holiday-planner/public/`; PHP runs as `ist199123` and can write inside `~/web` but not outside it.
