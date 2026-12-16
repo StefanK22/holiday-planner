@@ -1,0 +1,16 @@
+{
+  "name": "copenhaga-ferias",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Caderno de férias em Copenhaga (30 de dezembro a 3 de janeiro)",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "seed": "node scripts/seed.js",
+    "refresh-images": "node scripts/refresh-images.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
