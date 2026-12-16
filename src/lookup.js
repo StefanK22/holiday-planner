@@ -7,6 +7,7 @@ const DESKTOP_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const SEARCH_VIEWBOX = '12.15,55.90,12.95,55.45';
 const TIMEOUT_MS = 9000;
+const GOOGLE_CONSENT_COOKIE = 'CONSENT=YES+cb.20220419-08-p0.en+FX+111';
 const IMAGE_EXT_RE = /\.(?:jpe?g|png|webp|avif)(?:[?#]|$)/i;
 const IMAGE_SKIP_RE = /(?:logo|icon|sprite|favicon|avatar|placeholder|tagline|banner|menu|payment|badge|social|instagram|facebook|twitter|whatsapp|qrcode|qr-code|pixel|spacer)/i;
 const NAME_STOPWORDS = new Set([
@@ -95,6 +96,7 @@ export async function placeFromLink(rawUrl) {
 
   const parsed = parseGoogleMapsUrl(href);
   let { name, lat, lng } = parsed;
+  const metaPromise = GOOGLE_MAPS_RE.test(href) ? googlePlaceMeta(href) : Promise.resolve(null);
 
   if (lat == null) {
     const html = await fetchText(href, BROWSER_UA);
@@ -105,15 +107,104 @@ export async function placeFromLink(rawUrl) {
     }
   }
 
+  let place = null;
   if (lat != null && lng != null && validCoordinates(lat, lng)) {
-    return placeFromCoordinates(lat, lng, name, sourceUrl);
-  }
-
-  if (name) {
+    place = await placeFromCoordinates(lat, lng, name, sourceUrl);
+  } else if (name) {
     const results = await searchPlaces(name, 1);
-    if (results.length) return { ...results[0], sourceUrl };
+    if (results.length) place = { ...results[0], sourceUrl };
   }
-  return null;
+  if (!place) return null;
+
+  const meta = await metaPromise;
+  return applyGoogleMeta(place, meta);
+}
+
+async function googlePlaceMeta(href) {
+  try {
+    const pageUrl = new URL(href);
+    if (!pageUrl.searchParams.has('hl')) pageUrl.searchParams.set('hl', 'en');
+    if (!pageUrl.searchParams.has('gl')) pageUrl.searchParams.set('gl', 'us');
+    const html = await fetchGoogleText(pageUrl.href);
+    if (!html) return null;
+    const linkMatch = html.match(/<link[^>]+href="([^"]*\/maps\/preview\/place\?[^"]+)"/i);
+    if (!linkMatch) return null;
+    let previewUrl;
+    try {
+      previewUrl = new URL(decodeHtmlEntities(linkMatch[1]), pageUrl.href).href;
+    } catch {
+      return null;
+    }
+    const raw = await fetchGoogleText(previewUrl);
+    if (!raw) return null;
+    const jsonText = raw.replace(/^\)\]\}'[^\n]*\n?/, '').trim();
+    const data = JSON.parse(jsonText);
+    const place = Array.isArray(data?.[6]) ? data[6] : null;
+    if (!place) return null;
+
+    const websiteRaw = place[7]?.[0];
+    const website = typeof websiteRaw === 'string' && /^https?:\/\//i.test(websiteRaw.trim()) ? websiteRaw.trim() : null;
+    const addressRaw = [place[39], place[18]].find((value) => typeof value === 'string' && value.trim());
+    const address = addressRaw ? addressRaw.trim() : null;
+    const image = googlePlacePhoto(place);
+    if (!website && !address && !image) return null;
+    return { website, address, image };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchGoogleText(url) {
+  try {
+    const response = await fetch(url, {
+      redirect: 'follow',
+      headers: {
+        'User-Agent': DESKTOP_UA,
+        Accept: 'text/html,application/xhtml+xml,application/json',
+        'Accept-Language': 'en-US,en;q=0.9',
+        Cookie: GOOGLE_CONSENT_COOKIE,
+      },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) return null;
+    const length = Number(response.headers.get('content-length')) || 0;
+    if (length > 3000000) return null;
+    return await response.text();
+  } catch {
+    return null;
+  }
+}
+
+function googlePlacePhoto(place) {
+  const urls = [];
+  for (const index of [51, 72, 37, 175]) {
+    collectGooglePhotoUrls(place[index], urls);
+  }
+  const url = urls.find((value) => !value.includes('/a/') && !value.includes('streetviewpixels'));
+  if (!url) return null;
+  return /=[^=]*$/.test(url) ? url.replace(/=[^=]*$/, '=w1200-h1200-k-no') : `${url}=w1200-h1200-k-no`;
+}
+
+function collectGooglePhotoUrls(value, out) {
+  if (typeof value === 'string') {
+    if (/^https:\/\/lh\d+\.googleusercontent\.com\//i.test(value)) out.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectGooglePhotoUrls(item, out);
+  }
+}
+
+async function applyGoogleMeta(place, meta) {
+  if (!meta) return place;
+  if (meta.address) place.address = meta.address;
+  if (meta.website) place.website = meta.website;
+  if (meta.image) place.image = meta.image;
+  else if (!place.image && meta.website) {
+    const image = await websiteImage(meta.website).catch(() => null);
+    if (image) place.image = image;
+  }
+  return place;
 }
 
 async function followRedirects(startUrl) {

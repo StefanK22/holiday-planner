@@ -10,6 +10,7 @@ const BROWSER_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Apple
 const DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const SEARCH_VIEWBOX = '12.15,55.90,12.95,55.45';
 const TIMEOUT_MS = 9000;
+const GOOGLE_CONSENT_COOKIE = 'CONSENT=YES+cb.20220419-08-p0.en+FX+111';
 const IMAGE_EXT_RE = '~\.(?:jpe?g|png|webp|avif)(?:[?#]|$)~i';
 const IMAGE_SKIP_RE = '~(?:logo|icon|sprite|favicon|avatar|placeholder|tagline|banner|menu|payment|badge|social|instagram|facebook|twitter|whatsapp|qrcode|qr-code|pixel|spacer)~i';
 const SHORT_LINK_RE = '~^https?://(maps\.app\.goo\.gl|goo\.gl/maps|g\.co)/~i';
@@ -145,6 +146,11 @@ function http_request(string $url, array $options = []): ?array
     $acceptLanguage = $options['accept_language'] ?? 'pt-PT,pt;q=0.9,en;q=0.8';
     $follow = $options['follow'] ?? true;
     $timeout = $options['timeout_ms'] ?? TIMEOUT_MS;
+    $extraHeaders = is_array($options['headers'] ?? null) ? $options['headers'] : [];
+    $headerLines = array_merge([
+        'Accept: ' . $accept,
+        'Accept-Language: ' . $acceptLanguage,
+    ], $extraHeaders);
 
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -154,10 +160,7 @@ function http_request(string $url, array $options = []): ?array
         CURLOPT_CONNECTTIMEOUT_MS => min($timeout, 5000),
         CURLOPT_USERAGENT => $ua,
         CURLOPT_ENCODING => '',
-        CURLOPT_HTTPHEADER => [
-            'Accept: ' . $accept,
-            'Accept-Language: ' . $acceptLanguage,
-        ],
+        CURLOPT_HTTPHEADER => $headerLines,
         CURLOPT_HEADERFUNCTION => function ($ch, $line) use (&$headers) {
             if (preg_match('~^HTTP/~i', $line)) {
                 $headers = [];
@@ -296,19 +299,23 @@ function place_from_link(string $rawUrl): ?array
         }
     }
 
+    $place = null;
     if ($lat !== null && $lng !== null && valid_coordinates($lat, $lng)) {
-        return place_from_coordinates((float) $lat, (float) $lng, $name, $sourceUrl);
-    }
-
-    if ($name) {
+        $place = place_from_coordinates((float) $lat, (float) $lng, $name, $sourceUrl);
+    } elseif ($name) {
         $results = search_places($name, 1);
         if ($results) {
             $place = $results[0];
             $place['sourceUrl'] = $sourceUrl;
-            return $place;
         }
     }
-    return null;
+    if (!$place) {
+        return null;
+    }
+    if (preg_match(GOOGLE_MAPS_RE, $href)) {
+        $place = apply_google_meta($place, google_place_meta($href));
+    }
+    return $place;
 }
 
 function follow_redirects(string $startUrl): string
@@ -476,6 +483,157 @@ function parse_google_maps_html(string $html): array
         $lng = (float) $match[2];
     }
     return ['name' => $name, 'lat' => $lat, 'lng' => $lng];
+}
+
+function google_place_meta(string $href): ?array
+{
+    $parts = parse_url($href);
+    if (!$parts || empty($parts['scheme']) || empty($parts['host'])) {
+        return null;
+    }
+    $query = [];
+    if (!empty($parts['query'])) {
+        parse_str($parts['query'], $query);
+    }
+    if (!isset($query['hl'])) {
+        $query['hl'] = 'en';
+    }
+    if (!isset($query['gl'])) {
+        $query['gl'] = 'us';
+    }
+    $pageUrl = $parts['scheme'] . '://' . $parts['host'];
+    if (isset($parts['port'])) {
+        $pageUrl .= ':' . $parts['port'];
+    }
+    $pageUrl .= $parts['path'] ?? '';
+    $queryString = http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    if ($queryString !== '') {
+        $pageUrl .= '?' . $queryString;
+    }
+    if (isset($parts['fragment'])) {
+        $pageUrl .= '#' . $parts['fragment'];
+    }
+
+    $html = fetch_google_text($pageUrl);
+    if ($html === null) {
+        return null;
+    }
+    if (!preg_match('~<link[^>]+href="([^"]*/maps/preview/place\?[^"]+)"~i', $html, $match)) {
+        return null;
+    }
+    $link = html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $previewUrl = resolve_url($link, $pageUrl);
+    if ($previewUrl === null) {
+        return null;
+    }
+    $raw = fetch_google_text($previewUrl);
+    if ($raw === null) {
+        return null;
+    }
+    if (str_starts_with($raw, ")]}'")) {
+        $newline = strpos($raw, "\n");
+        $raw = $newline !== false ? substr($raw, $newline + 1) : ltrim(substr($raw, 4));
+    }
+    $data = json_decode($raw, true);
+    $place = is_array($data) && isset($data[6]) && is_array($data[6]) ? $data[6] : null;
+    if (!$place) {
+        return null;
+    }
+
+    $website = null;
+    $websiteRaw = $place[7][0] ?? null;
+    if (is_string($websiteRaw) && preg_match('~^https?://~i', trim($websiteRaw))) {
+        $website = trim($websiteRaw);
+    }
+    $address = null;
+    foreach ([$place[39] ?? null, $place[18] ?? null] as $candidate) {
+        if (is_string($candidate) && trim($candidate) !== '') {
+            $address = trim($candidate);
+            break;
+        }
+    }
+    $image = google_place_photo($place);
+    if ($website === null && $address === null && $image === null) {
+        return null;
+    }
+    return ['website' => $website, 'address' => $address, 'image' => $image];
+}
+
+function fetch_google_text(string $url): ?string
+{
+    $res = http_request($url, [
+        'user_agent' => DESKTOP_UA,
+        'accept' => 'text/html,application/xhtml+xml,application/json',
+        'accept_language' => 'en-US,en;q=0.9',
+        'headers' => ['Cookie: ' . GOOGLE_CONSENT_COOKIE],
+        'follow' => true,
+        'timeout_ms' => TIMEOUT_MS,
+    ]);
+    if ($res === null || $res['status'] < 200 || $res['status'] >= 300) {
+        return null;
+    }
+    $length = (int) ($res['headers']['content-length'] ?? 0);
+    if ($length > 3000000) {
+        return null;
+    }
+    return $res['body'];
+}
+
+function google_place_photo(array $place): ?string
+{
+    $urls = [];
+    foreach ([51, 72, 37, 175] as $index) {
+        if (array_key_exists($index, $place)) {
+            collect_google_photo_urls($place[$index], $urls);
+        }
+    }
+    foreach ($urls as $url) {
+        if (str_contains($url, '/a/') || str_contains($url, 'streetviewpixels')) {
+            continue;
+        }
+        if (preg_match('~=[^=]*$~', $url)) {
+            return preg_replace('~=[^=]*$~', '=w1200-h1200-k-no', $url);
+        }
+        return $url . '=w1200-h1200-k-no';
+    }
+    return null;
+}
+
+function collect_google_photo_urls($value, array &$out): void
+{
+    if (is_string($value)) {
+        if (preg_match('~^https://lh[0-9]+\.googleusercontent\.com/~i', $value)) {
+            $out[] = $value;
+        }
+        return;
+    }
+    if (is_array($value)) {
+        foreach ($value as $item) {
+            collect_google_photo_urls($item, $out);
+        }
+    }
+}
+
+function apply_google_meta(array $place, ?array $meta): array
+{
+    if (!$meta) {
+        return $place;
+    }
+    if (!empty($meta['address'])) {
+        $place['address'] = $meta['address'];
+    }
+    if (!empty($meta['website'])) {
+        $place['website'] = $meta['website'];
+    }
+    if (!empty($meta['image'])) {
+        $place['image'] = $meta['image'];
+    } elseif (empty($place['image']) && !empty($meta['website'])) {
+        $image = website_image($meta['website']);
+        if ($image) {
+            $place['image'] = $image;
+        }
+    }
+    return $place;
 }
 
 function search_places(string $query, int $limit = 6): array
