@@ -311,7 +311,22 @@ async function placeFromCoordinates(lat, lng, preferredName, sourceUrl = null) {
   }
   if (!place) {
     const raw = await reverseGeocode(lat, lng).catch(() => null);
-    if (raw) place = await placeFromNominatim(raw, { lat, lng });
+    if (raw) {
+      if (name) {
+        const address = raw.address || {};
+        const city = address.city || address.town || address.village || address.municipality || '';
+        if (city) {
+          const match = await searchPlaces(`${name}, ${city}`, 1).then((results) => results[0]).catch(() => null);
+          if (match && distanceMeters(lat, lng, match.lat, match.lng) <= 400) {
+            place = { ...match, lat, lng };
+          }
+        }
+      }
+      if (!place) {
+        place = await placeFromNominatim(raw, { lat, lng });
+        if (name) place.name = name;
+      }
+    }
   }
   if (!place) {
     place = {

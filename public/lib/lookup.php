@@ -576,10 +576,37 @@ function place_from_coordinates(float $lat, float $lng, ?string $preferredName, 
             $raw = null;
         }
         if ($raw) {
-            try {
-                $place = place_from_nominatim($raw, ['lat' => $lat, 'lng' => $lng]);
-            } catch (Throwable $e) {
-                $place = null;
+            if ($name !== '') {
+                $address = is_array($raw['address'] ?? null) ? $raw['address'] : [];
+                $city = first_non_empty(
+                    $address['city'] ?? '',
+                    $address['town'] ?? '',
+                    $address['village'] ?? '',
+                    $address['municipality'] ?? ''
+                );
+                if ($city !== '') {
+                    try {
+                        $results = search_places($name . ', ' . $city, 1);
+                        $match = $results[0] ?? null;
+                    } catch (Throwable $e) {
+                        $match = null;
+                    }
+                    if ($match && distance_meters($lat, $lng, (float) $match['lat'], (float) $match['lng']) <= 400) {
+                        $match['lat'] = $lat;
+                        $match['lng'] = $lng;
+                        $place = $match;
+                    }
+                }
+            }
+            if (!$place) {
+                try {
+                    $place = place_from_nominatim($raw, ['lat' => $lat, 'lng' => $lng]);
+                    if ($name !== '') {
+                        $place['name'] = $name;
+                    }
+                } catch (Throwable $e) {
+                    $place = null;
+                }
             }
         }
     }
