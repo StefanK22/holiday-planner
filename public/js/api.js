@@ -1,5 +1,5 @@
 async function request(url, options = {}) {
-  const config = { method: options.method || 'GET', headers: {} };
+  const config = { method: options.method || 'GET', headers: {}, cache: 'no-store' };
   if (options.body !== undefined) {
     config.headers['Content-Type'] = 'application/json';
     config.body = JSON.stringify(options.body);
@@ -30,7 +30,7 @@ function routeUrl(route, id, method) {
 }
 
 export const api = {
-  getHoliday: () => request(routeUrl('holiday')),
+  getHoliday: () => request(`${routeUrl('holiday')}&_=${Date.now()}`),
   resolve: (input) => request(routeUrl('resolve'), { method: 'POST', body: { input } }),
   createPlace: (place) => request(routeUrl('places'), { method: 'POST', body: place }),
   updatePlace: (id, patch) => request(routeUrl('places', id, 'PATCH'), { method: 'POST', body: patch }),

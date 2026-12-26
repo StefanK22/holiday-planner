@@ -1,8 +1,8 @@
-import { api } from './api.js';
-import { esc } from './ui.js';
-import { createSuggestionsView } from './suggestions.js';
-import { createItineraryView } from './itinerary.js';
-import { createMapView } from './map.js';
+import { api } from './api.js?v=20261226';
+import { esc } from './ui.js?v=20261226';
+import { createSuggestionsView } from './suggestions.js?v=20261226';
+import { createItineraryView } from './itinerary.js?v=20261226';
+import { createMapView } from './map.js?v=20261226';
 
 const state = { places: [], itinerary: [], config: null };
 const views = {

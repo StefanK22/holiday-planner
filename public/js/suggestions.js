@@ -1,8 +1,8 @@
-import { api } from './api.js';
+import { api } from './api.js?v=20261226';
 import {
   ICONS, esc, categoryInfo, imageBlock, locationText,
   openPlaceDialog, openDayPicker, confirmDialog, toast,
-} from './ui.js';
+} from './ui.js?v=20261226';
 
 export function createSuggestionsView() {
   let container = null;

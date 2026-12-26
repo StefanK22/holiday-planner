@@ -1,7 +1,7 @@
 import {
   ICONS, esc, categoryInfo, imageBlock, locationText,
   openItemDialog, confirmDialog, toast,
-} from './ui.js';
+} from './ui.js?v=20261226';
 
 export function createItineraryView() {
   let container = null;

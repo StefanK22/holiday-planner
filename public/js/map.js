@@ -1,7 +1,7 @@
 import {
   ICONS, esc, categoryInfo, imageBlock, locationText, googleMapsUrl,
   openDayPicker,
-} from './ui.js';
+} from './ui.js?v=20261226';
 
 export function createMapView() {
   let container = null;
