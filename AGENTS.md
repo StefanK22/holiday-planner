@@ -9,7 +9,7 @@ A small personal web app for planning a winter holiday in Copenhagen (30 Dec 202
 Three tabs:
 - **Sugestões** — saved places grouped by category, filterable by category and zone; add places from a Google Maps link, coordinates, or a name search.
 - **Roteiro** — itinerary for the 5 fixed holiday days; each day lists items (custom activities or linked to a saved place) with optional time and notes.
-- **Mapa** — Leaflet map (OpenStreetMap tiles) with category pins, popups, sidebar list, and draggable markers.
+- **Mapa** — Leaflet map (OpenStreetMap tiles) with category pins, popups, and sidebar list.
 
 ## Stack and commands
 
@@ -124,7 +124,7 @@ All errors are JSON `{ "error": "<pt-PT message>" }` with proper status codes (4
 - `imageBlock(place, config)` renders a category-colored placeholder emoji behind an `<img>` that removes itself on error. Images are hotlinked remote URLs; no server-side caching/proxy.
 - Dialogs/modals: `openModal`, `openPlaceDialog`, `openDayPicker`, `openItemDialog`, `confirmDialog` in `ui.js`. One modal at a time; closes on Esc/overlay/cancel. Form errors are shown inline (`.form-error`), not as toasts. Toasts are capped at two and have a `detail` second line for hints.
 - Place edit/create dialog includes optional `website` and `image` URL fields; a hint explains that the website is used to fetch an image when no image URL is given.
-- Map: OSM standard tiles (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`; CARTO needs an API key — do not reintroduce); center/zoom from config (no `fitBounds`, which zoomed out too far because of Humlebæk); warm CSS filter on `.leaflet-tile-pane`; custom `divIcon` pins colored via `--pin-color`; markers draggable with `dragend` patching `lat`/`lng` and toasting "Localização atualizada."; popups are DOM-built and include an "add to day" day picker with an optional time field (`openDayPicker`, shared with suggestion cards). `focus(placeId)` opens the relevant marker popup (used by "Ver no mapa" from cards/sidebar). Leaflet is loaded from CDN; if unavailable show a fallback message rather than crashing.
+- Map: OSM standard tiles (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`; CARTO needs an API key — do not reintroduce); center/zoom from config (no `fitBounds`, which zoomed out too far because of Humlebæk); warm CSS filter on `.leaflet-tile-pane`; custom `divIcon` pins colored via `--pin-color`; markers are not draggable (locations change only via source links/data or the edit dialog); popups are DOM-built and include an "add to day" day picker with an optional time field (`openDayPicker`, shared with suggestion cards). `focus(placeId)` opens the relevant marker popup (used by "Ver no mapa" from cards/sidebar). Leaflet is loaded from CDN; if unavailable show a fallback message rather than crashing.
 - Styling: all in `public/styles.css` using CSS variables for the palette and fonts; responsive breakpoints ensure no horizontal overflow on ~390 px mobile. UI copy is `pt-PT`, informal "tu" form; dates use European format. Keep new UI strings in Portuguese and new code identifiers in English.
 - No comments in source unless essential; existing code is comment-free (aside from this doc).
 - `public/index.html` and `public/js/api.js` use relative URLs (`styles.css`, `js/app.js`, `api.php?...`) so the app works both at `/` locally and under `/~ist199123/holiday-planner/public/` on Técnico. Do not reintroduce leading-slash asset/API paths.

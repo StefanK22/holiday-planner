@@ -1,6 +1,6 @@
 import {
   ICONS, esc, categoryInfo, imageBlock, locationText, googleMapsUrl,
-  openDayPicker, toast,
+  openDayPicker,
 } from './ui.js';
 
 export function createMapView() {
@@ -31,7 +31,7 @@ export function createMapView() {
       </div>
       <aside class="map-side">
         <h2 class="side-title">Lugares no mapa</h2>
-        <p class="side-hint">Clica num lugar para o destacares no mapa. Podes arrastar os marcadores para ajustar a localização.</p>
+        <p class="side-hint">Clica num lugar para o destacares no mapa.</p>
         <div id="map-list" class="map-list"></div>
       </aside>
     </div>`;
@@ -74,7 +74,6 @@ export function createMapView() {
     for (const place of located) {
       const category = categoryInfo(config, place.category);
       const marker = L.marker([place.lat, place.lng], {
-        draggable: true,
         title: place.name,
         icon: L.divIcon({
           className: 'map-pin-wrap',
@@ -85,19 +84,6 @@ export function createMapView() {
         }),
       });
       marker.bindPopup(buildPopup(place, config), { minWidth: 220, maxWidth: 240, autoPanPadding: [24, 24] });
-      marker.on('dragend', async () => {
-        const position = marker.getLatLng();
-        try {
-          await ctx.actions.updatePlace(place.id, {
-            lat: Number(position.lat.toFixed(6)),
-            lng: Number(position.lng.toFixed(6)),
-          });
-          toast('Localização atualizada.');
-        } catch (error) {
-          toast(error.message || 'Não foi possível guardar a localização.', { tone: 'error' });
-          render(container, ctx);
-        }
-      });
       marker.addTo(markersLayer);
       markerById.set(place.id, marker);
     }
